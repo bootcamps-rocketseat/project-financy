@@ -7,7 +7,10 @@ import { expressMiddleware } from "@as-integrations/express5";
 import cors from "cors";
 import { buildContext } from "./graphql/context";
 import { AuthResolver } from "./resolvers/auth.resolver";
+import { CategoryResolver } from "./resolvers/category.resolver";
 import { HealthResolver } from "./resolvers/health.resolver";
+import { TransactionResolver } from "./resolvers/transaction.resolver";
+import { UserResolver } from "./resolvers/user.resolver";
 
 async function startServer() {
   const app = express();
@@ -20,7 +23,13 @@ async function startServer() {
   );
 
   const schema = await buildSchema({
-    resolvers: [AuthResolver, HealthResolver],
+    resolvers: [
+      AuthResolver,
+      CategoryResolver,
+      HealthResolver,
+      TransactionResolver,
+      UserResolver,
+    ],
     validate: false,
     emitSchemaFile: "./schema.graphql",
   });

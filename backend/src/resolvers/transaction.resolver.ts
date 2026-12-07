@@ -1,4 +1,13 @@
-import { Arg, Mutation, Query, Resolver, UseMiddleware } from "type-graphql";
+import {
+  Arg,
+  FieldResolver,
+  GraphQLISODateTime,
+  Mutation,
+  Query,
+  Resolver,
+  Root,
+  UseMiddleware,
+} from "type-graphql";
 import {
   CreateTransactionInput,
   UpdateTransactionInput,
@@ -19,9 +28,16 @@ import type {
   TransactionWithCategory,
 } from "../types/transaction.type";
 
-@Resolver()
+@Resolver(() => TransactionModel)
 export class TransactionResolver {
   private transactionService = new TransactionService();
+
+  @FieldResolver(() => GraphQLISODateTime)
+  date(@Root() transaction: { date: Date | string }): Date {
+    return typeof transaction.date === "string"
+      ? new Date(transaction.date)
+      : transaction.date;
+  }
 
   @Query(() => [TransactionModel])
   @UseMiddleware(IsAuth)

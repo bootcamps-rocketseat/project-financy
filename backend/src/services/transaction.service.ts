@@ -1,75 +1,109 @@
-import { prismaClient } from "../prisma";
+import { GraphQLError } from "graphql";
 import type {
   CreateTransactionInput,
   UpdateTransactionInput,
   TransactionFilterInput,
   TransactionPaginationInput,
 } from "../dtos/input/transaction.input";
-import type { Category, Transaction } from "../generated/prisma/client";
-import type { TransactionType } from "../generated/prisma/enums";
+import { Prisma } from "../generated/prisma/client";
+import { TransactionType } from "../generated/prisma/enums";
+import { prismaClient } from "../prisma";
 import type {
   PaginatedTransactions,
   TransactionWithCategory,
 } from "../types/transaction.type";
 import { dateRange } from "../utils/range-date";
 
+function invalidInput(message: string): GraphQLError {
+  return new GraphQLError(message, { extensions: { code: "BAD_USER_INPUT" } });
+}
+
+function requiredText(value: string | null | undefined, field: string): string {
+  const text = typeof value === "string" ? value.trim() : "";
+  if (!text) throw invalidInput(`${field} is required`);
+  return text;
+}
+
+function positiveInt(value: number | null | undefined, field: string): number {
+  if (
+    typeof value !== "number" ||
+    !Number.isInteger(value) ||
+    value < 1 ||
+    value > 2_147_483_647
+  ) {
+    throw invalidInput(`${field} must be a positive 32-bit integer`);
+  }
+  return value;
+}
+
+function transactionType(value: string | null | undefined): TransactionType {
+  if (value !== TransactionType.INCOME && value !== TransactionType.EXPENSE) {
+    throw invalidInput("Type must be INCOME or EXPENSE");
+  }
+  return value;
+}
+
+function transactionDate(value: Date | null): string {
+  if (
+    !(value instanceof Date) ||
+    !Number.isFinite(value.getTime()) ||
+    value.getUTCFullYear() < 1 ||
+    value.getUTCFullYear() > 9999
+  ) {
+    throw invalidInput("Date must be valid and within years 1 to 9999");
+  }
+  return value.toISOString();
+}
+
+function handleTransactionWriteError(
+  error: unknown,
+  categoryId?: string | null,
+): never {
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    if (error.code === "P2025") {
+      throw new GraphQLError("Transaction not found", {
+        extensions: { code: "NOT_FOUND" },
+      });
+    }
+    if (error.code === "P2003") {
+      throw new GraphQLError(categoryId ? "Category not found" : "User not found", {
+        extensions: { code: "NOT_FOUND" },
+      });
+    }
+  }
+  throw error;
+}
+
 export class TransactionService {
   async create(userId: string, data: CreateTransactionInput) {
-    if (data.categoryId) {
-      const category = await prismaClient.category.findFirst({
-        where: {
-          id: data.categoryId,
-          userId,
+    const ownerId = requiredText(userId, "User ID");
+    const categoryId =
+      data.categoryId == null ? data.categoryId : requiredText(data.categoryId, "Category ID");
+
+    try {
+      const transaction = await prismaClient.transaction.create({
+        data: {
+          description: requiredText(data.description, "Description"),
+          amountCents: positiveInt(data.amountCents, "Amount in cents"),
+          type: transactionType(data.type),
+          date: transactionDate(data.date === undefined ? new Date() : data.date),
+          userId: ownerId,
+          categoryId,
         },
+        include: { category: true },
       });
-
-      if (!category) {
-        throw new Error("Category not found or does not belong to user");
-      }
+      return { ...transaction, date: new Date(transaction.date) };
+    } catch (error) {
+      handleTransactionWriteError(error, categoryId);
     }
-
-    const transaction = await prismaClient.transaction.create({
-      data: {
-        description: data.description,
-        amountCents: data.amountCents,
-        type: data.type as TransactionType,
-        date: (data.date || new Date()).toISOString(),
-        userId,
-        categoryId: data.categoryId,
-      },
-      include: {
-        category: true,
-      },
-    });
-
-    return {
-      ...transaction,
-      date: new Date(transaction.date),
-      type: transaction.type as TransactionType,
-    };
   }
 
-  async findAll(
-    userId: string,
-  ): Promise<Array<Transaction & { category: Category | null }>> {
-    const transactions = await prismaClient.transaction.findMany({
-      where: {
-        userId,
-      },
-      include: {
-        category: true,
-      },
-      orderBy: {
-        date: "desc",
-      },
+  async findAll(userId: string): Promise<TransactionWithCategory[]> {
+    return prismaClient.transaction.findMany({
+      where: { userId: requiredText(userId, "User ID") },
+      include: { category: true },
+      orderBy: { date: "desc" },
     });
-
-    return transactions.map(
-      (t: Transaction & { category: Category | null }) => ({
-        ...t,
-        type: t.type as TransactionType,
-      }),
-    );
   }
 
   async findAllFilters(
@@ -77,22 +111,36 @@ export class TransactionService {
     filters?: TransactionFilterInput,
     pagination?: TransactionPaginationInput,
   ): Promise<PaginatedTransactions> {
-    const page = pagination?.page || 1;
-    const limit = pagination?.limit || 10;
+    const ownerId = requiredText(userId, "User ID");
+    const page = positiveInt(pagination?.page ?? 1, "Page");
+    const limit = positiveInt(pagination?.limit ?? 10, "Limit");
     const skip = (page - 1) * limit;
+    const { month, year, type, categoryId, description } = filters ?? {};
+    if (year != null && (!Number.isInteger(year) || year < 1 || year > 9999)) {
+      throw invalidInput("Year must be an integer from 1 to 9999");
+    }
+    if (month != null && (!Number.isInteger(month) || month < 1 || month > 12)) {
+      throw invalidInput("Month must be an integer from 1 to 12");
+    }
+    if (month != null && year == null) {
+      throw invalidInput("Year is required when filtering by month");
+    }
+    if (description != null && typeof description !== "string") {
+      throw invalidInput("Description filter must be text");
+    }
+    const searchTerm = description?.toLowerCase();
 
     const allTransactions = await prismaClient.transaction.findMany({
       where: {
-        userId,
-        type: filters?.type || undefined,
-        categoryId: filters?.categoryId || undefined,
-        date: dateRange(filters?.year, filters?.month),
+        userId: ownerId,
+        type: type == null ? undefined : transactionType(type),
+        categoryId: categoryId == null ? undefined : requiredText(categoryId, "Category ID"),
+        date: dateRange(year ?? undefined, month ?? undefined),
       },
       include: { category: true },
       orderBy: [{ date: "desc" }, { id: "desc" }],
     });
 
-    const searchTerm = filters?.description?.toLowerCase();
     const filtered = searchTerm
       ? allTransactions.filter((transaction) =>
           transaction.description.toLowerCase().includes(searchTerm),
@@ -113,22 +161,13 @@ export class TransactionService {
     id: string,
     userId: string,
   ): Promise<TransactionWithCategory | null> {
-    const transaction = await prismaClient.transaction.findFirst({
+    return prismaClient.transaction.findUnique({
       where: {
-        id,
-        userId,
+        id: requiredText(id, "Transaction ID"),
+        userId: requiredText(userId, "User ID"),
       },
-      include: {
-        category: true,
-      },
+      include: { category: true },
     });
-
-    if (!transaction) return null;
-
-    return {
-      ...transaction,
-      type: transaction.type as TransactionType,
-    };
   }
 
   async update(
@@ -136,58 +175,47 @@ export class TransactionService {
     userId: string,
     data: UpdateTransactionInput,
   ): Promise<TransactionWithCategory> {
-    const transaction = await this.findById(id, userId);
-
-    if (!transaction) {
-      throw new Error("Transaction not found");
-    }
-
-    if (data.categoryId) {
-      const category = await prismaClient.category.findFirst({
-        where: {
-          id: data.categoryId,
-          userId,
-        },
-      });
-
-      if (!category) {
-        throw new Error("Category not found or does not to user");
-      }
-    }
-
-    const { date, ...fields } = data;
-    const updatedTransaction = await prismaClient.transaction.update({
-      where: {
-        id,
-      },
-      data: {
-        ...fields,
-        date: date === undefined ? undefined : date.toISOString(),
-      },
-      include: {
-        category: true,
-      },
-    });
-
-    return {
-      ...updatedTransaction,
-      type: updatedTransaction.type as TransactionType,
+    const where = {
+      id: requiredText(id, "Transaction ID"),
+      userId: requiredText(userId, "User ID"),
     };
+    const changes: Prisma.TransactionUncheckedUpdateInput = {};
+    if (data.description !== undefined) {
+      changes.description = requiredText(data.description, "Description");
+    }
+    if (data.amountCents !== undefined) {
+      changes.amountCents = positiveInt(data.amountCents, "Amount in cents");
+    }
+    if (data.type !== undefined) changes.type = transactionType(data.type);
+    if (data.date !== undefined) changes.date = transactionDate(data.date);
+    const categoryId =
+      data.categoryId == null ? data.categoryId : requiredText(data.categoryId, "Category ID");
+    if (categoryId !== undefined) changes.categoryId = categoryId;
+    if (Object.keys(changes).length === 0) {
+      throw invalidInput("Provide at least one field to update");
+    }
+
+    try {
+      return await prismaClient.transaction.update({
+        where,
+        data: changes,
+        include: { category: true },
+      });
+    } catch (error) {
+      handleTransactionWriteError(error, categoryId);
+    }
   }
 
   async delete(id: string, userId: string): Promise<boolean> {
-    const transaction = await this.findById(id, userId);
-
-    if (!transaction) {
-      throw new Error("Transaction not found");
+    const where = {
+      id: requiredText(id, "Transaction ID"),
+      userId: requiredText(userId, "User ID"),
+    };
+    try {
+      await prismaClient.transaction.delete({ where });
+      return true;
+    } catch (error) {
+      handleTransactionWriteError(error);
     }
-
-    await prismaClient.transaction.delete({
-      where: {
-        id,
-      },
-    });
-
-    return true;
   }
 }

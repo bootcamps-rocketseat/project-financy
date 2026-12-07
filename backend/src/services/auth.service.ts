@@ -1,10 +1,13 @@
 import { prismaClient } from "../prisma";
-import { LoginInput, RegisterInput } from "../dtos/input/auth.input";
-import { UserModel } from "../models/user.model";
-import { comparePassword, hashPassword } from "../utils/hash";
+import type { LoginInput, RegisterInput } from "../dtos/input/auth.input";
+import type { UserModel } from "../models/user.model";
+import { comparePassword } from "../utils/hash";
 import { signJwt } from "../utils/jwt";
+import { UserService } from "./user.service";
 
 export class AuthService {
+  private readonly userService = new UserService();
+
   async login(data: LoginInput) {
     const existingUser = await prismaClient.user.findUnique({
       where: {
@@ -13,41 +16,16 @@ export class AuthService {
     });
 
     if (!existingUser) throw new Error("Invalid credentials");
-
-    const compare = await comparePassword(
-      data.password,
-      existingUser.password!,
-    );
-
-    if (!compare) throw new Error("Invalid password");
-
-    return this.generateTokens({
-      ...existingUser,
-      password: existingUser.password!,
-    });
+    const { password, ...user } = existingUser;
+    if (!password || !(await comparePassword(data.password, password))) {
+      throw new Error("Invalid password");
+    }
+    return this.generateTokens(user);
   }
 
   async register(data: RegisterInput) {
-    const existingUser = await prismaClient.user.findUnique({
-      where: {
-        email: data.email,
-      },
-    });
-    if (existingUser) throw new Error("User already exists");
-
-    const hash = await hashPassword(data.password);
-
-    const user = await prismaClient.user.create({
-      data: {
-        name: data.name,
-        email: data.email,
-        password: hash,
-      },
-    });
-    return this.generateTokens({
-      ...user,
-      password: user.password!,
-    });
+    const user = await this.userService.create(data);
+    return this.generateTokens(user);
   }
   generateTokens(user: UserModel) {
     const token = signJwt(

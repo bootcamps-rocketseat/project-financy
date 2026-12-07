@@ -3,10 +3,38 @@
 # !!!   DO NOT MODIFY THIS FILE BY YOURSELF   !!!
 # -----------------------------------------------
 
+input CategoryInput {
+  name: String!
+}
+
+type CategoryModel {
+  id: ID!
+  name: String!
+  transactionCount: Int
+  user: UserModel
+  userId: String!
+}
+
+input CreateTransactionInput {
+  amountCents: Float!
+  categoryId: String
+  date: DateTimeISO!
+  description: String!
+  type: String!
+}
+
 """
 A date-time string at UTC, such as 2007-12-03T10:15:30Z, compliant with the `date-time` format outlined in section 5.6 of the RFC 3339 profile of the ISO 8601 standard for representation of dates and times using the Gregorian calendar.This scalar is serialized to a string in ISO 8601 format and parsed from a string in ISO 8601 format.
 """
 scalar DateTimeISO
+
+type DeleteCategoryOutput {
+  success: Boolean!
+}
+
+type DeleteTransactionOutput {
+  success: Boolean!
+}
 
 input LoginInput {
   email: String!
@@ -20,12 +48,31 @@ type LoginOutput {
 }
 
 type Mutation {
+  createCategory(data: CategoryInput!): CategoryModel!
+  createTransaction(data: CreateTransactionInput!): TransactionModel!
+  deleteCategory(id: ID!): DeleteCategoryOutput!
+  deleteTransaction(id: String!): DeleteTransactionOutput!
   login(data: LoginInput!): LoginOutput!
   register(data: RegisterInput!): RegisterOutput!
+  updateCategory(data: CategoryInput!, id: ID!): CategoryModel!
+  updateTransaction(data: UpdateTransactionInput!, id: String!): TransactionModel!
+  updateUser(data: UpdateUserInput!): UserModel!
+}
+
+type PaginatedTransactionsOutput {
+  limit: Int!
+  page: Int!
+  total: Int!
+  totalPages: Int!
+  transactions: [TransactionModel!]!
 }
 
 type Query {
+  categories: [CategoryModel!]!
   health: Boolean!
+  transaction(id: String!): TransactionModel
+  transactions: [TransactionModel!]!
+  transactionsPaginated(filters: TransactionFilterInput, pagination: TransactionPaginationInput): PaginatedTransactionsOutput!
 }
 
 input RegisterInput {
@@ -40,11 +87,55 @@ type RegisterOutput {
   user: UserModel!
 }
 
+input TransactionFilterInput {
+  categoryId: String
+  description: String
+  month: Int
+  type: TransactionType
+  year: Int
+}
+
+type TransactionModel {
+  amountCents: Float!
+  category: CategoryModel
+  categoryId: String
+  date: DateTimeISO!
+  description: String!
+  id: ID!
+  type: TransactionType!
+  user: UserModel
+  userId: String!
+}
+
+input TransactionPaginationInput {
+  limit: Int! = 10
+  page: Int! = 1
+}
+
+enum TransactionType {
+  EXPENSE
+  INCOME
+}
+
+input UpdateTransactionInput {
+  amountCents: Float
+  categoryId: String
+  date: DateTimeISO
+  description: String
+  type: TransactionType
+}
+
+input UpdateUserInput {
+  currentPassword: String
+  email: String
+  name: String
+  password: String
+}
+
 type UserModel {
   createdAt: DateTimeISO!
   email: String!
   id: ID!
   name: String!
-  password: String
   updatedAt: DateTimeISO!
 }

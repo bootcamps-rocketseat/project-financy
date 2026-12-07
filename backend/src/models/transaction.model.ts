@@ -1,7 +1,16 @@
-import { Field, Float, GraphQLISODateTime, ID, ObjectType } from "type-graphql";
+import {
+  Field,
+  Float,
+  GraphQLISODateTime,
+  ID,
+  ObjectType,
+  registerEnumType,
+} from "type-graphql";
 import { UserModel } from "./user.model";
 import { TransactionType } from "../generated/prisma/enums";
 import { CategoryModel } from "./category.model";
+
+registerEnumType(TransactionType, { name: "TransactionType" });
 
 @ObjectType()
 export class TransactionModel {
@@ -31,10 +40,4 @@ export class TransactionModel {
 
   @Field(() => CategoryModel, { nullable: true })
   category?: CategoryModel;
-
-  @Field(() => GraphQLISODateTime)
-  createdAt!: Date;
-
-  @Field(() => GraphQLISODateTime)
-  updatedAt!: Date;
 }

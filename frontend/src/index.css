@@ -5,3 +5,9 @@
 @import "./styles/theme.css";
 
 @custom-variant dark (&:is(.dark *));
+
+@layer components {
+  .form-control {
+    @apply h-12 w-full min-w-0 rounded-lg border border-gray-300 bg-white px-3 text-base font-normal text-gray-800 outline-none placeholder:text-gray-400 focus:border-brand-base focus:ring-1 focus:ring-brand-base;
+  }
+}

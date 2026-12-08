@@ -21,13 +21,19 @@ export class TransactionModel {
   description!: string;
 
   @Field(() => Float)
-  amountCents!: number;
+  amount!: number;
 
   @Field(() => TransactionType)
   type!: TransactionType;
 
   @Field(() => GraphQLISODateTime)
   date!: Date;
+
+  @Field(() => GraphQLISODateTime)
+  createdAt!: Date;
+
+  @Field(() => GraphQLISODateTime)
+  updatedAt!: Date;
 
   @Field(() => String)
   userId!: string;

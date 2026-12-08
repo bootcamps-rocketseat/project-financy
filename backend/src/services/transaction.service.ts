@@ -36,6 +36,16 @@ function positiveInt(value: number | null | undefined, field: string): number {
   return value;
 }
 
+function transactionAmount(value: number | null | undefined): Prisma.Decimal {
+  const message = "Amount must be positive, at most 21474836.47, with up to two decimal places";
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > 21_474_836.47) {
+    throw invalidInput(message);
+  }
+  const amount = new Prisma.Decimal(value);
+  if (amount.decimalPlaces() > 2) throw invalidInput(message);
+  return amount;
+}
+
 function transactionType(value: string | null | undefined): TransactionType {
   if (value !== TransactionType.INCOME && value !== TransactionType.EXPENSE) {
     throw invalidInput("Type must be INCOME or EXPENSE");
@@ -84,7 +94,7 @@ export class TransactionService {
       const transaction = await prismaClient.transaction.create({
         data: {
           description: requiredText(data.description, "Description"),
-          amountCents: positiveInt(data.amountCents, "Amount in cents"),
+          amount: transactionAmount(data.amount),
           type: transactionType(data.type),
           date: transactionDate(data.date === undefined ? new Date() : data.date),
           userId: ownerId,
@@ -183,8 +193,8 @@ export class TransactionService {
     if (data.description !== undefined) {
       changes.description = requiredText(data.description, "Description");
     }
-    if (data.amountCents !== undefined) {
-      changes.amountCents = positiveInt(data.amountCents, "Amount in cents");
+    if (data.amount !== undefined) {
+      changes.amount = transactionAmount(data.amount);
     }
     if (data.type !== undefined) changes.type = transactionType(data.type);
     if (data.date !== undefined) changes.date = transactionDate(data.date);

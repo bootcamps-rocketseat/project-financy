@@ -1,4 +1,5 @@
 import { GraphQLError } from "graphql";
+import type { CategoryInput } from "../dtos/input/category.input";
 import { Prisma } from "../generated/prisma/client";
 import { prismaClient } from "../prisma";
 
@@ -21,6 +22,15 @@ function categoryName(name: string): string {
     });
   }
   return normalized;
+}
+
+function categoryData({ name, description, icon, color }: CategoryInput) {
+  return {
+    name: categoryName(name),
+    description: description?.trim() ?? description,
+    icon: icon?.trim() ?? icon,
+    color: color?.trim() ?? color,
+  };
 }
 
 function handleCategoryError(error: unknown): never {
@@ -50,20 +60,19 @@ export class CategoryService {
     return categories.map(withTransactionCount);
   }
 
-  async create(userId: string, name: string) {
+  async create(userId: string, data: CategoryInput) {
     const category = await prismaClient.category.create({
-      data: { userId, name: categoryName(name) },
+      data: { userId, ...categoryData(data) },
       include: includeTransactionCount,
     });
     return withTransactionCount(category);
   }
 
-  async update(id: string, userId: string, name: string) {
-    const normalized = categoryName(name);
+  async update(id: string, userId: string, data: CategoryInput) {
     try {
       const category = await prismaClient.category.update({
         where: { id_userId: { id, userId } },
-        data: { name: normalized },
+        data: categoryData(data),
         include: includeTransactionCount,
       });
       return withTransactionCount(category);

@@ -4,19 +4,27 @@
 # -----------------------------------------------
 
 input CategoryInput {
+  color: String
+  description: String
+  icon: String
   name: String!
 }
 
 type CategoryModel {
+  color: String
+  createdAt: DateTimeISO!
+  description: String
+  icon: String
   id: ID!
   name: String!
   transactionCount: Int
+  updatedAt: DateTimeISO!
   user: UserModel
   userId: String!
 }
 
 input CreateTransactionInput {
-  amountCents: Float!
+  amount: Float!
   categoryId: String
   date: DateTimeISO!
   description: String!
@@ -96,13 +104,15 @@ input TransactionFilterInput {
 }
 
 type TransactionModel {
-  amountCents: Float!
+  amount: Float!
   category: CategoryModel
   categoryId: String
+  createdAt: DateTimeISO!
   date: DateTimeISO!
   description: String!
   id: ID!
   type: TransactionType!
+  updatedAt: DateTimeISO!
   user: UserModel
   userId: String!
 }
@@ -118,7 +128,7 @@ enum TransactionType {
 }
 
 input UpdateTransactionInput {
-  amountCents: Float
+  amount: Float
   categoryId: String
   date: DateTimeISO
   description: String

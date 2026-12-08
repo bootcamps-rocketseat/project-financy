@@ -22,7 +22,7 @@ export class CategoryResolver {
     @Arg("data", () => CategoryInput) data: CategoryInput,
     @GqlUser() user: User,
   ) {
-    return this.categoryService.create(user.id, data.name);
+    return this.categoryService.create(user.id, data);
   }
 
   @Mutation(() => CategoryModel)
@@ -31,7 +31,7 @@ export class CategoryResolver {
     @Arg("data", () => CategoryInput) data: CategoryInput,
     @GqlUser() user: User,
   ) {
-    return this.categoryService.update(id, user.id, data.name);
+    return this.categoryService.update(id, user.id, data);
   }
 
   @Mutation(() => DeleteCategoryOutput)

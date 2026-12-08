@@ -6,8 +6,8 @@ export class CreateTransactionInput {
   @Field(() => String)
   description!: string;
 
-  @Field(() => Number)
-  amountCents!: number;
+  @Field(() => Float)
+  amount!: number;
 
   @Field(() => String)
   type!: string;
@@ -25,7 +25,7 @@ export class UpdateTransactionInput {
   description?: string;
 
   @Field(() => Float, { nullable: true })
-  amountCents?: number;
+  amount?: number | null;
 
   @Field(() => TransactionType, { nullable: true })
   type?: TransactionType;

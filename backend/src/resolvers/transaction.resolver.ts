@@ -1,6 +1,7 @@
 import {
   Arg,
   FieldResolver,
+  Float,
   GraphQLISODateTime,
   Mutation,
   Query,
@@ -22,7 +23,7 @@ import { TransactionModel } from "../models/transaction.model";
 import { TransactionService } from "../services/transaction.service";
 import { IsAuth } from "../middlewares/auth.middleware";
 import { GqlUser } from "../graphql/decorators/user.decorator";
-import { Category, TransactionType, User } from "../generated/prisma/client";
+import type { User } from "../generated/prisma/client";
 import type {
   PaginatedTransactions,
   TransactionWithCategory,
@@ -31,6 +32,11 @@ import type {
 @Resolver(() => TransactionModel)
 export class TransactionResolver {
   private transactionService = new TransactionService();
+
+  @FieldResolver(() => Float)
+  amount(@Root() transaction: Pick<TransactionWithCategory, "amount">): number {
+    return transaction.amount.toNumber();
+  }
 
   @FieldResolver(() => GraphQLISODateTime)
   date(@Root() transaction: { date: Date | string }): Date {
@@ -41,20 +47,8 @@ export class TransactionResolver {
 
   @Query(() => [TransactionModel])
   @UseMiddleware(IsAuth)
-  async transactions(@GqlUser() user: User): Promise<
-    Array<{
-      id: string;
-      description: string;
-      amountCents: number;
-      type: TransactionType;
-      date: string;
-      userId: string;
-      categoryId: string | null;
-      category: Category | null;
-    }>
-  > {
-    const transactions = await this.transactionService.findAll(user.id);
-    return transactions;
+  async transactions(@GqlUser() user: User): Promise<TransactionWithCategory[]> {
+    return this.transactionService.findAll(user.id);
   }
 
   @Query(() => PaginatedTransactionsOutput)
